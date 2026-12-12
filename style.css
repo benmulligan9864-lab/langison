@@ -330,3 +330,21 @@ main { min-height: 70vh; }
 .topbar nav a, .brand { white-space: nowrap; }
 .topbar nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .topbar nav::-webkit-scrollbar { display: none; }
+
+/* ---------- library tools ---------- */
+.lib-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+#libSearch {
+  flex: 1 1 220px; background: #000; color: var(--fg); border: 1px solid var(--line);
+  padding: 10px 12px; font-family: var(--mono); font-size: 12px; letter-spacing: .1em; outline: none;
+}
+#libSearch:focus { border-color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  background: transparent; color: var(--dim); border: 1px solid var(--line); padding: 7px 10px;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .12em; cursor: pointer;
+}
+.chip span { color: var(--fg); margin-left: 4px; }
+.chip:hover { color: var(--fg); border-color: var(--fg); }
+.chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.chip.on span { color: var(--accent-ink); }
+.linkish { background: none; border: 0; color: var(--accent); font: inherit; letter-spacing: inherit; cursor: pointer; padding: 0; }

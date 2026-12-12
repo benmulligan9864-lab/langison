@@ -7,6 +7,7 @@ const SPOTIFY = (() => {
   const SCOPES = [
     "streaming", "user-read-email", "user-read-private",
     "user-follow-read", "user-library-read",
+    "playlist-read-private", "playlist-read-collaborative",
     "user-read-playback-state", "user-modify-playback-state",
   ].join(" ");
   const KEY = "langison.spotify";
@@ -50,6 +51,7 @@ const SPOTIFY = (() => {
       access: t.access_token,
       refresh: t.refresh_token || prev.refresh,
       expires: Date.now() + (t.expires_in - 60) * 1000,
+      scope: t.scope || prev.scope || "",
     };
     store.set(saved);
     return saved;
@@ -98,8 +100,16 @@ const SPOTIFY = (() => {
     return text ? JSON.parse(text) : null;
   }
 
-  // Follow every "next" link and collect all items.
+  // Follow every "next" link and collect all items. Spotify has been
+  // shrinking page sizes for new apps, so if 50 is rejected, retry with 10.
   async function all(path, pick = (d) => d) {
+    try { return await walk(path, pick); }
+    catch (e) {
+      if (/ 400$/.test(e.message) && /limit=50/.test(path)) return walk(path.replace("limit=50", "limit=10"), pick);
+      throw e;
+    }
+  }
+  async function walk(path, pick) {
     const out = [];
     let url = path;
     while (url) {
@@ -109,6 +119,7 @@ const SPOTIFY = (() => {
     }
     return out;
   }
+  const hasScope = (sc) => ((store.get() || {}).scope || "").split(" ").includes(sc);
 
   /* ---------- Web Playback SDK ---------- */
   let player = null, deviceId = null, sdkError = null;
@@ -155,6 +166,6 @@ const SPOTIFY = (() => {
     get error() { return sdkError; },
     get player() { return player; },
     login, logout() { store.clear(); player?.disconnect(); location.reload(); },
-    handleRedirect, api, all, startPlayer, onState, play,
+    handleRedirect, api, all, startPlayer, onState, play, hasScope,
   };
 })();

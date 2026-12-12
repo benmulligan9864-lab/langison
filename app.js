@@ -90,25 +90,92 @@ function artistsView() {
   </section></div>`;
 }
 
+// Library: followed artists + every artist on your playlists & liked songs
+let libFilter = "all", libQuery = "";
+
 function libraryView() {
-  const tk = renderToken;
-  if (SPOTIFY.connected) {
-    SPOTIFY.all("/me/following?type=artist&limit=50", (d) => d.artists)
-      .then((list) => {
-        if (tk !== renderToken) return;
-        list.sort((a, b) => a.name.localeCompare(b.name));
-        $("#libCount").textContent = `${pad(list.length, 3)} ARTISTS · LIVE FROM YOUR SPOTIFY`;
-        $("#libGrid").innerHTML = list.map((a) =>
-          cardHTML(artistHref(a.id), a.images?.[0]?.url, `${fmt(a.followers?.total)} FOLLOWERS`, a.name, (a.genres || []).slice(0, 3).join(" · ") || "Artist")).join("");
-      })
-      .catch(() => { if (tk === renderToken) $("#libCount").textContent = "COULDN'T LOAD. TRY RECONNECTING"; });
+  if (!SPOTIFY.connected) {
+    return `<div class="page"><section class="section">
+      ${connectBanner("Load every artist you follow or have on a playlist, with full discographies, and play full songs.")}
+      <div class="section-head"><h2>Library</h2><span>${pad(LIBRARY.length, 3)} ARTISTS · SNAPSHOT</span></div>
+      <div class="grid">${LIBRARY.map((a) => cardHTML(artistHref(a.id), a.image, "LIBRARY", a.name, "Full discography")).join("")}</div>
+    </section></div>`;
   }
+
+  const tk = renderToken;
+  const cached = LIBRARY_SCAN.load();
+  if (cached) setTimeout(() => tk === renderToken && showLibrary(cached));
+  else runScan(tk);
+
+  const needsPlaylistPermission = !SPOTIFY.hasScope("playlist-read-private");
   return `<div class="page"><section class="section">
-    ${connectBanner("Load every artist you follow, with full discographies, and play full songs.")}
-    <div class="section-head"><h2>Library</h2><span id="libCount">${SPOTIFY.connected ? "LOADING…" : `${pad(LIBRARY.length, 3)} ARTISTS · SNAPSHOT`}</span></div>
-    <div class="grid" id="libGrid">${LIBRARY.map((a) => cardHTML(artistHref(a.id), a.image, "LIBRARY", a.name, "Full discography")).join("")}</div>
+    ${needsPlaylistPermission ? `<div class="banner">
+      <div><b>ONE MORE STEP</b><br><span>Reconnect so LANGISON can read your playlists and pull in every artist on them.</span></div>
+      <button class="btn btn-accent" data-connect>RECONNECT ↗</button></div>` : ""}
+    <div class="section-head"><h2>Library</h2>
+      <span><span id="libCount">SCANNING…</span> · <button class="linkish" id="libRescan">RESCAN</button></span></div>
+    <div class="lib-tools">
+      <input id="libSearch" type="search" placeholder="SEARCH ARTISTS…" value="${esc(libQuery)}" autocomplete="off">
+      <div class="chips" id="libChips"></div>
+    </div>
+    <div class="grid" id="libGrid"></div>
   </section></div>`;
 }
+
+async function runScan(tk) {
+  try {
+    const res = await LIBRARY_SCAN.scan((msg) => { if (tk === renderToken) $("#libCount").textContent = msg.toUpperCase(); });
+    if (tk === renderToken) showLibrary(res);
+  } catch (e) {
+    if (tk === renderToken) $("#libCount").textContent = "COULDN'T LOAD. TRY RECONNECTING";
+  }
+}
+
+function showLibrary(res) {
+  const all = res.artists;
+  const groups = {
+    all: all,
+    followed: all.filter((a) => a.followed),
+    playlists: all.filter((a) => a.sources.some((s) => s !== "Liked Songs")),
+    liked: all.filter((a) => a.sources.includes("Liked Songs")),
+  };
+  const labels = { all: "ALL", followed: "FOLLOWED", playlists: "ON PLAYLISTS", liked: "LIKED SONGS" };
+  $("#libChips").innerHTML = Object.keys(groups).map((k) =>
+    `<button class="chip ${k === libFilter ? "on" : ""}" data-filter="${k}">${labels[k]} <span>${groups[k].length}</span></button>`).join("");
+  const plist = res.playlistsScanned ? `${res.playlists} PLAYLISTS SCANNED` : "PLAYLISTS NOT SCANNED YET";
+  $("#libCount").textContent = `${pad(all.length, 3)} ARTISTS · ${plist}`;
+
+  const q = libQuery.trim().toLowerCase();
+  const list = groups[libFilter]
+    .filter((a) => !q || a.name.toLowerCase().includes(q))
+    .sort((a, b) => b.tracks - a.tracks || +b.followed - +a.followed || a.name.localeCompare(b.name));
+
+  const meta = (a) => {
+    const bits = [];
+    if (a.tracks) bits.push(`${a.tracks} TRACK${a.tracks > 1 ? "S" : ""} SAVED`);
+    if (a.followed) bits.push("FOLLOWED");
+    return bits.join(" · ");
+  };
+  const where = (a) => {
+    const s = a.sources.slice(0, 2).join(", ");
+    return s ? `${s}${a.sources.length > 2 ? ` +${a.sources.length - 2}` : ""}` : (a.genres || []).slice(0, 2).join(" · ") || "Full discography";
+  };
+  $("#libGrid").innerHTML = list.length
+    ? list.map((a) => cardHTML(artistHref(a.id), a.image || a.cover, meta(a) || "LIBRARY", a.name, where(a))).join("")
+    : `<p class="dim">No artists match.</p>`;
+  window.__lib = res;
+}
+
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "libSearch" || !window.__lib) return;
+  libQuery = e.target.value;
+  showLibrary(window.__lib);
+});
+document.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-filter]");
+  if (chip && window.__lib) { libFilter = chip.dataset.filter; return showLibrary(window.__lib); }
+  if (e.target.id === "libRescan") { LIBRARY_SCAN.clear(); runScan(renderToken); }
+});
 
 function releasesView() {
   const all = ARTISTS.flatMap((a) => a.discography.map((d) => ({ ...d, artist: a })))
