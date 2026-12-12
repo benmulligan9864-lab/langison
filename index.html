@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LANGISON</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="noise" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <a href="#/" class="logo glitch" data-text="LANGISON">LANGISON</a>
+    <nav>
+      <a href="#/">INDEX</a>
+      <a href="#/artists">ARTISTS</a>
+      <a href="#/releases">RELEASES</a>
+    </nav>
+    <div class="clock" id="clock">00:00:00</div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="player" id="player">
+    <button class="play-btn" id="playBtn" aria-label="Play">▶</button>
+    <div class="now">
+      <div class="now-label">NOW_PLAYING //</div>
+      <div class="now-title" id="nowTitle">— SELECT A TRACK —</div>
+    </div>
+    <canvas id="viz" width="600" height="40"></canvas>
+    <div class="bpm" id="bpm">--- BPM</div>
+  </footer>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
