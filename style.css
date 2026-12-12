@@ -348,3 +348,18 @@ main { min-height: 70vh; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .chip.on span { color: var(--accent-ink); }
 .linkish { background: none; border: 0; color: var(--accent); font: inherit; letter-spacing: inherit; cursor: pointer; padding: 0; }
+
+/* ---------- installed app ---------- */
+.install { border-color: var(--accent); color: var(--accent); }
+.install:hover { background: var(--accent); color: var(--accent-ink); }
+/* window-controls-overlay: the top bar becomes the title bar */
+@media (display-mode: window-controls-overlay) {
+  .topbar {
+    padding-left: max(24px, env(titlebar-area-x, 0px) + 12px);
+    padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px);
+    min-height: env(titlebar-area-height, 48px);
+    -webkit-app-region: drag; app-region: drag;
+  }
+  .topbar a, .topbar button, .topbar nav { -webkit-app-region: no-drag; app-region: no-drag; }
+  .clock { display: none; }
+}

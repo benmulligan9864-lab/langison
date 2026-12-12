@@ -621,6 +621,25 @@ setInterval(() => {
   $("#clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} // LIVE`;
 }, 1000);
 
+/* install as a desktop app */
+let installPrompt = null;
+const installed = () => matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  if (!installed()) $("#installBtn").hidden = false;
+});
+$("#installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  installPrompt = null;
+  $("#installBtn").hidden = true;
+  if (outcome === "accepted") toast("LANGISON installed. Find it in your apps.");
+});
+window.addEventListener("appinstalled", () => { $("#installBtn").hidden = true; });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
 /* boot */
 (async () => {
   await SPOTIFY.handleRedirect();
