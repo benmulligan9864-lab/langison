@@ -60,6 +60,15 @@ const LIBRARY_SCAN = (() => {
       }
     }
 
+    const pack = () => ({
+      at: Date.now(),
+      playlists: playlists.length,
+      playlistsScanned: SPOTIFY.hasScope("playlist-read-private"),
+      playlistError,
+      artists: [...artists.values()].map((e) => ({ ...e, sources: [...e.sources] })),
+    });
+    save(pack()); // keep what we have even if the photo step below fails
+
     // Track listings only carry an artist's name, so fetch photos for the rest.
     const missing = [...artists.values()].filter((e) => !e.image).map((e) => e.id);
     for (let i = 0; i < missing.length; i += 50) {
@@ -73,13 +82,7 @@ const LIBRARY_SCAN = (() => {
       } catch { break; } // batch lookup not allowed: album covers stand in
     }
 
-    const result = {
-      at: Date.now(),
-      playlists: playlists.length,
-      playlistsScanned: SPOTIFY.hasScope("playlist-read-private"),
-      playlistError,
-      artists: [...artists.values()].map((e) => ({ ...e, sources: [...e.sources] })),
-    };
+    const result = pack();
     save(result);
     return result;
   }

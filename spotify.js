@@ -90,15 +90,21 @@ const SPOTIFY = (() => {
     return fresh && fresh.access;
   }
 
-  async function api(path, opts = {}) {
+  async function api(path, opts = {}, attempt = 0) {
     const tk = await token();
     if (!tk) throw new Error("not-connected");
     const r = await fetch(path.startsWith("http") ? path : `https://api.spotify.com/v1${path}`, {
       ...opts, headers: { Authorization: `Bearer ${tk}`, "Content-Type": "application/json", ...(opts.headers || {}) },
     });
-    if (r.status === 429) { // rate limited: wait and retry
-      await new Promise((res) => setTimeout(res, (+r.headers.get("Retry-After") || 1) * 1000));
-      return api(path, opts);
+    if (r.status === 429) {
+      // Rate limited. Wait and retry a couple of times, then give up rather
+      // than hang (Spotify sometimes sends no Retry-After when the quota is spent).
+      const wait = +r.headers.get("Retry-After");
+      if (attempt < 2 && wait && wait <= 10) {
+        await new Promise((res) => setTimeout(res, wait * 1000));
+        return api(path, opts, attempt + 1);
+      }
+      throw new Error("Spotify API 429");
     }
     if (r.status === 204) return null;
     if (!r.ok) throw new Error(`Spotify API ${r.status}`);
