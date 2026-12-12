@@ -5,5 +5,5 @@
 // Then paste the app's Client ID below. (The Client ID is public — it's
 // fine in this file. Never put the Client SECRET here.)
 window.LANGISON_CONFIG = {
-  SPOTIFY_CLIENT_ID: "",
+  SPOTIFY_CLIENT_ID: "d6f554d346a748ed88e6090786f65f28",
 };
