@@ -306,3 +306,27 @@ main { min-height: 70vh; }
 .album-head h3 { font-family: var(--display); font-size: 28px; text-transform: uppercase; margin: 4px 0 12px; }
 .progress { cursor: pointer; height: 4px; top: -2px; }
 @media (max-width: 800px) { .album-head img { width: 80px; height: 80px; } .album-head h3 { font-size: 20px; } }
+
+/* ---------- logo mark ---------- */
+.brand { display: inline-flex; align-items: center; gap: 10px; }
+.mark { width: 26px; height: 26px; flex-shrink: 0; overflow: visible; }
+.mark rect { fill: var(--fg); transition: transform .12s steps(2); }
+.mark .b3 { fill: var(--accent); }
+/* idle: bars twitch every few seconds */
+.mark .b1 { animation: bar-a 4.2s infinite steps(1); }
+.mark .b3 { animation: bar-b 3.1s infinite steps(1); }
+.mark .b4 { animation: bar-c 5.3s infinite steps(1); }
+@keyframes bar-a { 0%, 92%, 100% { transform: none; } 93% { transform: translateX(4px); } 95% { transform: translateX(-2px); } }
+@keyframes bar-b { 0%, 88%, 100% { transform: none; } 89% { transform: translateX(-4px); } 91% { transform: translateX(3px); } }
+@keyframes bar-c { 0%, 95%, 100% { transform: none; } 96% { transform: translateX(-3px); } }
+/* hover: everything slides out of line */
+.brand:hover .b1 { transform: translateX(-3px); }
+.brand:hover .b2 { transform: translateX(-5px); }
+.brand:hover .b3 { transform: translateX(4px); }
+.brand:hover .b4 { transform: translateX(5px); }
+.brand:hover .b5 { transform: translateX(-4px); }
+@media (prefers-reduced-motion: reduce) { .mark rect { animation: none !important; } }
+@media (max-width: 480px) { .mark { width: 20px; height: 20px; } .brand { gap: 7px; } }
+.topbar nav a, .brand { white-space: nowrap; }
+.topbar nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.topbar nav::-webkit-scrollbar { display: none; }
