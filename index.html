@@ -25,13 +25,16 @@
   <main id="app"></main>
 
   <footer class="player" id="player">
-    <button class="play-btn" id="playBtn" aria-label="Play">▶</button>
+    <div class="progress"><div id="progress"></div></div>
+    <button class="play-btn" id="playBtn" aria-label="Play / pause">▶</button>
+    <img class="now-cover" id="nowCover" alt="" hidden>
     <div class="now">
-      <div class="now-label">NOW_PLAYING //</div>
+      <div class="now-label">NOW_PLAYING // <span id="time">0:00 / 0:30</span></div>
       <div class="now-title" id="nowTitle">— SELECT A TRACK —</div>
     </div>
     <canvas id="viz" width="600" height="40"></canvas>
     <div class="bpm" id="bpm">--- BPM</div>
+    <a class="btn btn-small" id="spotifyLink" target="_blank" rel="noopener" hidden>FULL SONG ↗</a>
   </footer>
 
   <script src="data.js"></script>

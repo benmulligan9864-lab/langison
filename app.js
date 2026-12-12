@@ -1,75 +1,25 @@
 const app = document.getElementById("app");
 const $ = (sel, el = document) => el.querySelector(sel);
-const fmt = (n) => n.toLocaleString("en-US");
 const pad = (n, w = 2) => String(n).padStart(w, "0");
+const mmss = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/* ============ generative glitch artwork ============ */
-// Deterministic random from a seed so each artist always gets the same art.
-function rng(seed) {
-  let s = seed >>> 0;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-}
-
-function drawArt(canvas, seed, size = 600) {
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext("2d");
-  const r = rng(seed);
-  c.fillStyle = "#000";
-  c.fillRect(0, 0, size, size);
-
-  const style = Math.floor(r() * 3);
-  c.fillStyle = "#fff";
-
-  if (style === 0) {
-    // concentric rings
-    const cx = size * (0.3 + r() * 0.4), cy = size * (0.3 + r() * 0.4);
-    for (let i = 0; i < 40; i++) {
-      c.beginPath();
-      c.arc(cx, cy, i * size * 0.025, 0, Math.PI * 2);
-      c.strokeStyle = "#fff";
-      c.lineWidth = r() * 4 + 0.5;
-      c.stroke();
-    }
-  } else if (style === 1) {
-    // bars
-    for (let x = 0; x < size; x += 4 + r() * 18) {
-      c.fillRect(x, 0, r() * 6 + 1, size);
-    }
-  } else {
-    // dot field
-    const step = size / 30;
-    for (let y = 0; y < size; y += step)
-      for (let x = 0; x < size; x += step) {
-        const d = Math.hypot(x - size / 2, y - size / 2) / size;
-        c.beginPath();
-        c.arc(x, y, step * 0.45 * Math.abs(Math.sin(d * 12 + seed)), 0, Math.PI * 2);
-        c.fill();
-      }
-  }
-
-  // glitch: shift random horizontal slices
-  for (let i = 0; i < 14; i++) {
-    const y = r() * size, h = r() * size * 0.06 + 2;
-    const slice = c.getImageData(0, y, size, h);
-    c.putImageData(slice, (r() - 0.5) * size * 0.25, y);
-  }
-  // invert a block
-  c.globalCompositeOperation = "difference";
-  c.fillRect(r() * size * 0.6, r() * size * 0.6, r() * size * 0.5, r() * size * 0.2);
-  c.globalCompositeOperation = "source-over";
-}
+const bpmRange = (a) => {
+  const b = a.tracks.map((t) => t.bpm);
+  return `${Math.min(...b)}–${Math.max(...b)}`;
+};
 
 /* ============ views ============ */
 function homeView() {
-  const total = ARTISTS.reduce((a, x) => a + x.monthly, 0);
+  const trackCount = ARTISTS.reduce((n, a) => n + a.tracks.length, 0);
   return `
   <div class="page">
     <section class="hero">
       <div class="hero-tag">[ TRANSMISSION ${pad(new Date().getDate())}.${pad(new Date().getMonth() + 1)} ]</div>
       <h1 class="glitch" data-text="Signal">Signal</h1><br>
       <h1 class="glitch" data-text="Lost.">Lost.</h1>
-      <p>An archive of underground electronic artists. Full profiles, gear, histories and sound — no algorithm, no noise. ${fmt(total)} monthly listeners across ${ARTISTS.length} artists.</p>
-      <div class="marquee"><span>${ARTISTS.map((a) => `${a.name} /// ${a.origin.toUpperCase()} /// ${a.genres[0].toUpperCase()} /// `).join("")}</span></div>
+      <p>Deep files on the artists that matter. Histories, aliases, collaborators and the actual sound: ${ARTISTS.length} artists, ${trackCount} tracks, previews straight from Spotify.</p>
+      <div class="marquee"><span>${ARTISTS.map((a) => `${a.name} /// ${a.origin.toUpperCase()} /// ${a.genres[0].toUpperCase()} /// `).join("").repeat(2)}</span></div>
     </section>
     <section class="section">
       <div class="section-head"><h2>Artists</h2><span>${pad(ARTISTS.length, 3)} ENTRIES</span></div>
@@ -81,10 +31,10 @@ function homeView() {
 function gridHTML() {
   return `<div class="grid">${ARTISTS.map((a, i) => `
     <a class="card" href="#/artist/${a.id}">
-      <canvas class="card-art" data-seed="${a.seed}"></canvas>
+      <div class="img-glitch"><img class="card-art" src="${a.image}" alt="" loading="lazy"></div>
       <div class="card-body">
-        <div class="card-id">#${pad(i + 1, 3)} — ${a.origin.toUpperCase()}</div>
-        <div class="card-name">${a.name}</div>
+        <div class="card-id">#${pad(i + 1, 3)} / ${esc(a.origin.toUpperCase())}</div>
+        <div class="card-name">${esc(a.name)}</div>
         <div class="card-meta">${a.genres.join(" · ")}</div>
       </div>
     </a>`).join("")}</div>`;
@@ -92,23 +42,28 @@ function gridHTML() {
 
 function artistsView() {
   return `<div class="page"><section class="section">
-    <div class="section-head"><h2>All Artists</h2><span>SORTED BY ID</span></div>
+    <div class="section-head"><h2>All Artists</h2><span>${pad(ARTISTS.length, 3)} ENTRIES</span></div>
     ${gridHTML()}
   </section></div>`;
 }
 
 function releasesView() {
   const all = ARTISTS.flatMap((a) => a.discography.map((d) => ({ ...d, artist: a })))
-    .sort((x, y) => y.year - x.year);
+    .sort((x, y) => (+String(y.year).slice(0, 4) || 0) - (+String(x.year).slice(0, 4) || 0));
   return `<div class="page"><section class="section">
     <div class="section-head"><h2>Releases</h2><span>${all.length} ITEMS</span></div>
-    <div class="disco">${all.map((d, i) => `
-      <a class="rel" href="#/artist/${d.artist.id}">
-        <canvas data-seed="${d.artist.seed + i * 7}"></canvas>
-        <div class="rel-title">${d.title}</div>
-        <div class="rel-meta">${d.artist.name} — ${d.year} — ${d.type}</div>
-      </a>`).join("")}</div>
+    <div class="disco">${all.map(relHTML).join("")}</div>
   </section></div>`;
+}
+
+function relHTML(d) {
+  const meta = [d.artist ? d.artist.name : "", d.year, d.type].filter(Boolean).join(" · ");
+  return `
+    <a class="rel" href="${d.url}" target="_blank" rel="noopener">
+      <div class="img-glitch"><img src="${d.cover}" alt="" loading="lazy"></div>
+      <div class="rel-title">${esc(d.title)}</div>
+      <div class="rel-meta">${esc(meta)}</div>
+    </a>`;
 }
 
 function artistView(id) {
@@ -118,68 +73,62 @@ function artistView(id) {
   return `
   <div class="page">
     <section class="artist-hero">
-      <div class="art-wrap"><canvas data-seed="${a.seed}"></canvas></div>
+      <div class="art-wrap img-glitch"><img src="${a.image}" alt=""></div>
       <div class="artist-info">
         <a class="back" href="#/">&lt; BACK TO INDEX</a>
         <div>
-          <h1 class="glitch" data-text="${a.name}">${a.name}</h1>
-          <div class="artist-real">${a.realName} — ${a.origin} — ${a.active}</div>
+          <h1 class="glitch" data-text="${esc(a.name)}">${esc(a.name)}</h1>
+          <div class="artist-real">${esc(a.realName)} / ${esc(a.origin)} / ${esc(a.active)}</div>
         </div>
-        <div class="tags">
-          ${a.genres.map((g, i) => `<span class="tag ${i === 0 ? "inv" : ""}">${g}</span>`).join("")}
-          <span class="tag">${a.label}</span>
+        <div class="actions">
+          <button class="btn btn-accent" id="playAll">▶ PLAY PREVIEWS</button>
+          <a class="btn" href="${a.spotify}" target="_blank" rel="noopener">OPEN IN SPOTIFY ↗</a>
         </div>
+        <div class="tags">${a.genres.map((g, i) => `<span class="tag ${i === 0 ? "inv" : ""}">${g}</span>`).join("")}</div>
       </div>
     </section>
 
     <section class="stats">
-      ${stat("MONTHLY LISTENERS", a.monthly)}
-      ${stat("RELEASES", a.releases)}
-      ${stat("LIVE SHOWS", a.shows)}
-      <div class="stat"><div class="stat-label">BPM RANGE</div><div class="stat-value">${a.bpmRange}</div></div>
+      ${stat("TOP TRACKS", a.tracks.length)}
+      ${stat("RELEASES LISTED", a.discography.length)}
+      ${stat("COLLABS ON TOP TRACKS", a.tracks.filter((t) => t.feat).length)}
+      <div class="stat"><div class="stat-label">BPM RANGE</div><div class="stat-value">${bpmRange(a)}</div></div>
     </section>
 
     <section class="two-col">
       <div>
-        <div class="block-title">TOP TRACKS</div>
+        <div class="block-title">TOP TRACKS · 30s PREVIEWS</div>
         <ul class="tracks">
           ${a.tracks.map((t, i) => `
             <li class="track" data-artist="${a.id}" data-i="${i}">
               <span class="t-num"><span>${pad(i + 1)}</span></span>
-              <span class="t-title">${t.title}</span>
+              <img class="t-cover" src="${t.cover}" alt="" loading="lazy">
+              <span class="t-main"><span class="t-title">${esc(t.title)}</span>${t.feat ? `<span class="t-feat">w/ ${esc(t.feat)}</span>` : ""}</span>
               <span class="t-dim">${t.bpm} BPM</span>
-              <span class="t-dim">${t.time}</span>
+              <span class="t-dim">${mmss(t.ms / 1000)}</span>
             </li>`).join("")}
         </ul>
         <div class="block-title" style="margin-top:40px">BIOGRAPHY</div>
-        <div class="bio">${a.bio.map((p) => `<p>${p}</p>`).join("")}</div>
+        <div class="bio">${a.bio.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
       </div>
       <div>
         <div class="block-title">FILE</div>
         <table class="kv">
-          <tr><td>Real name</td><td>${a.realName}</td></tr>
-          <tr><td>Origin</td><td>${a.origin}</td></tr>
-          <tr><td>Active</td><td>${a.active}</td></tr>
-          <tr><td>Label</td><td>${a.label}</td></tr>
-          ${Object.entries(a.facts).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`).join("")}
+          <tr><td>Real name</td><td>${esc(a.realName)}</td></tr>
+          <tr><td>Origin</td><td>${esc(a.origin)}</td></tr>
+          <tr><td>Active</td><td>${esc(a.active)}</td></tr>
+          ${Object.entries(a.facts).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}
         </table>
-        <div class="block-title" style="margin-top:36px">GEAR</div>
-        <div class="gear">${a.gear.map((g) => `<span class="tag">${g}</span>`).join("")}</div>
         <div class="block-title" style="margin-top:36px">TIMELINE</div>
         <ul class="timeline">
-          ${a.timeline.map(([y, e]) => `<li><span class="yr">${y}</span> <span class="ev">${e}</span></li>`).join("")}
+          ${a.timeline.map(([y, e]) => `<li><span class="yr">${y}</span> <span class="ev">${esc(e)}</span></li>`).join("")}
         </ul>
       </div>
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Discography</h2><span>${a.discography.length} RELEASES</span></div>
-      <div class="disco">${a.discography.map((d, i) => `
-        <div class="rel">
-          <canvas data-seed="${a.seed + i * 7 + 3}"></canvas>
-          <div class="rel-title">${d.title}</div>
-          <div class="rel-meta">${d.year} — ${d.type}</div>
-        </div>`).join("")}</div>
+      <div class="section-head"><h2>Discography</h2><span>${a.discography.length} RELEASES · OPENS SPOTIFY</span></div>
+      <div class="disco">${a.discography.map(relHTML).join("")}</div>
     </section>
   </div>`;
 }
@@ -192,20 +141,19 @@ function stat(label, n) {
 function render() {
   const hash = location.hash.slice(1) || "/";
   const [, page, id] = hash.split("/");
-  let html;
-  if (page === "artist") html = artistView(id);
-  else if (page === "artists") html = artistsView();
-  else if (page === "releases") html = releasesView();
-  else html = homeView();
-  app.innerHTML = html;
+  if (page === "artist") app.innerHTML = artistView(id);
+  else if (page === "artists") app.innerHTML = artistsView();
+  else if (page === "releases") app.innerHTML = releasesView();
+  else app.innerHTML = homeView();
 
   document.querySelectorAll(".topbar nav a").forEach((a) =>
-    a.classList.toggle("active", a.getAttribute("href") === "#/" + (page || "") || (!page && a.getAttribute("href") === "#/")));
+    a.classList.toggle("active", a.getAttribute("href") === "#/" + (page && page !== "artist" ? page : "")));
 
-  app.querySelectorAll("canvas[data-seed]").forEach((cv) => drawArt(cv, +cv.dataset.seed));
   app.querySelectorAll("[data-count]").forEach(countUp);
   app.querySelectorAll(".track").forEach((el) =>
     el.addEventListener("click", () => playTrack(el.dataset.artist, +el.dataset.i)));
+  const playAll = $("#playAll");
+  if (playAll) playAll.addEventListener("click", () => playTrack(id, 0, true));
   markPlaying();
   window.scrollTo(0, 0);
 }
@@ -213,116 +161,92 @@ function render() {
 // Numbers scramble then settle — glitchy counter
 function countUp(el) {
   const target = +el.dataset.count;
-  const start = performance.now(), dur = 900;
+  const start = performance.now(), dur = 700;
   (function tick(now) {
     const p = Math.min(1, (now - start) / dur);
-    el.textContent = p < 1 ? fmt(Math.floor(target * p + Math.random() * target * (1 - p) * 0.2)) : fmt(target);
+    el.textContent = p < 1 ? Math.floor(Math.random() * 99) : target;
     if (p < 1) requestAnimationFrame(tick);
   })(start);
 }
 
-/* ============ audio: a tiny synthesized techno loop ============ */
-// Placeholder until real audio files are wired in. Each track gets a
-// different pattern based on its BPM and index.
-let ctx, analyser, timer, current = null, step = 0, nextTime = 0;
+/* ============ audio: real Spotify 30s previews ============ */
+const audio = new Audio();
+audio.crossOrigin = "anonymous"; // Spotify's preview CDN allows this, so the visualizer can read it
+let ctx, analyser, current = null;
 
-function ensureAudio() {
+function ensureAnalyser() {
   if (ctx) return;
-  ctx = new (window.AudioContext || window.webkitAudioContext)();
-  analyser = ctx.createAnalyser();
-  analyser.fftSize = 256;
-  analyser.connect(ctx.destination);
-}
-
-function kick(t) {
-  const o = ctx.createOscillator(), g = ctx.createGain();
-  o.frequency.setValueAtTime(150, t);
-  o.frequency.exponentialRampToValueAtTime(40, t + 0.12);
-  g.gain.setValueAtTime(0.9, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
-  o.connect(g).connect(analyser); o.start(t); o.stop(t + 0.4);
-}
-function hat(t, open) {
-  const len = open ? 0.18 : 0.04;
-  const buf = ctx.createBuffer(1, ctx.sampleRate * len, ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = buf; f.type = "highpass"; f.frequency.value = 7000;
-  g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-  s.connect(f).connect(g).connect(analyser); s.start(t);
-}
-function bass(t, freq, cutoff) {
-  const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  o.type = "sawtooth"; o.frequency.value = freq;
-  f.type = "lowpass"; f.Q.value = 14;
-  f.frequency.setValueAtTime(cutoff, t); f.frequency.exponentialRampToValueAtTime(120, t + 0.15);
-  g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-  o.connect(f).connect(g).connect(analyser); o.start(t); o.stop(t + 0.2);
-}
-
-function schedule() {
-  const { bpm, seed } = current;
-  const r = rng(seed);
-  const pattern = Array.from({ length: 16 }, () => r());
-  const notes = [55, 55, 65.4, 49, 73.4];
-  const sixteenth = 60 / bpm / 4;
-  while (nextTime < ctx.currentTime + 0.1) {
-    const s = step % 16;
-    if (s % 4 === 0) kick(nextTime);
-    if (s % 4 === 2) hat(nextTime, true);
-    else if (pattern[s] > 0.4) hat(nextTime, false);
-    if (pattern[(s + 5) % 16] > 0.45) bass(nextTime, notes[Math.floor(pattern[s] * notes.length)], 400 + pattern[s] * 2400);
-    nextTime += sixteenth; step++;
-  }
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    ctx.createMediaElementSource(audio).connect(analyser);
+    analyser.connect(ctx.destination);
+  } catch (e) { analyser = null; }
 }
 
 function playTrack(artistId, i) {
-  ensureAudio();
   const a = ARTISTS.find((x) => x.id === artistId);
-  const t = a.tracks[i];
+  const t = a && a.tracks[i];
+  if (!t) return;
   if (current && current.artistId === artistId && current.i === i) return togglePlay();
-  current = { artistId, i, bpm: t.bpm, seed: a.seed * 31 + i * 7, title: `${a.name} — ${t.title}` };
-  start();
+  ensureAnalyser();
+  if (ctx) ctx.resume();
+  current = { artistId, i };
+  audio.src = t.preview;
+  audio.play().catch(() => {});
+  $("#nowTitle").textContent = `${a.name} — ${t.title}`;
+  $("#bpm").textContent = `${t.bpm} BPM`;
+  $("#nowCover").src = t.cover;
+  $("#nowCover").hidden = false;
+  $("#spotifyLink").href = t.url;
+  $("#spotifyLink").hidden = false;
+  markPlaying();
 }
 
-function start() {
-  ctx.resume();
-  clearInterval(timer);
-  step = 0; nextTime = ctx.currentTime + 0.05;
-  timer = setInterval(schedule, 25);
-  $("#playBtn").textContent = "❚❚";
-  $("#nowTitle").textContent = current.title;
-  $("#bpm").textContent = current.bpm + " BPM";
-  markPlaying();
-}
-function stop() {
-  clearInterval(timer); timer = null;
-  $("#playBtn").textContent = "▶";
-  markPlaying();
-}
 function togglePlay() {
-  if (!current) { const a = ARTISTS[0]; return playTrack(a.id, 0); }
-  timer ? stop() : start();
+  if (!current) return playTrack(ARTISTS[0].id, 0);
+  if (ctx) ctx.resume();
+  audio.paused ? audio.play() : audio.pause();
 }
+
+// When a preview ends, roll into the artist's next track
+audio.addEventListener("ended", () => {
+  if (!current) return;
+  const a = ARTISTS.find((x) => x.id === current.artistId);
+  const next = (current.i + 1) % a.tracks.length;
+  current = null;
+  playTrack(a.id, next);
+});
+audio.addEventListener("play", markPlaying);
+audio.addEventListener("pause", markPlaying);
+audio.addEventListener("timeupdate", () => {
+  $("#time").textContent = `${mmss(audio.currentTime || 0)} / ${mmss(audio.duration || 30)}`;
+  $("#progress").style.width = `${(audio.currentTime / (audio.duration || 30)) * 100}%`;
+});
+
 function markPlaying() {
+  const playing = current && !audio.paused;
+  $("#playBtn").textContent = playing ? "❚❚" : "▶";
   document.querySelectorAll(".track").forEach((el) =>
-    el.classList.toggle("playing", !!timer && current && el.dataset.artist === current.artistId && +el.dataset.i === current.i));
+    el.classList.toggle("playing", !!current && el.dataset.artist === current.artistId && +el.dataset.i === current.i));
 }
 $("#playBtn").addEventListener("click", togglePlay);
 
 /* visualizer */
 const viz = $("#viz"), vc = viz.getContext("2d");
+const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#fff";
 function drawViz() {
   const w = (viz.width = viz.clientWidth * devicePixelRatio), h = (viz.height = 40 * devicePixelRatio);
   vc.clearRect(0, 0, w, h);
-  vc.fillStyle = "#fff";
   const bars = 64, bw = w / bars;
   const data = new Uint8Array(analyser ? analyser.frequencyBinCount : 0);
   if (analyser) analyser.getByteFrequencyData(data);
+  const live = analyser && !audio.paused;
   for (let i = 0; i < bars; i++) {
-    const v = analyser && timer ? data[i] / 255 : 0.04 + Math.random() * 0.03;
+    const v = live ? data[i] / 255 : 0.04 + Math.random() * 0.03;
     const bh = Math.max(1, v * h);
+    vc.fillStyle = live && v > 0.75 ? accent : "#fff";
     vc.fillRect(i * bw, h - bh, bw - 2, bh);
   }
   requestAnimationFrame(drawViz);
