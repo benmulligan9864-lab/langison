@@ -122,11 +122,13 @@ function libraryView() {
   </section></div>`;
 }
 
-async function runScan(tk) {
+async function runScan(tk, retry = true) {
   try {
     const res = await LIBRARY_SCAN.scan((msg) => { if (tk === renderToken) $("#libCount").textContent = msg.toUpperCase(); });
     if (tk === renderToken) showLibrary(res);
   } catch (e) {
+    console.warn("library scan", e);
+    if (retry && SPOTIFY.connected) return runScan(tk, false);
     if (tk === renderToken) $("#libCount").textContent = "COULDN'T LOAD. TRY RECONNECTING";
   }
 }

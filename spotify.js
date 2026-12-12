@@ -74,14 +74,20 @@ const SPOTIFY = (() => {
     history.replaceState(null, "", location.pathname + back);
   }
 
+  // Only one refresh at a time: Spotify rotates the refresh token, so two
+  // parallel refreshes would make the second one fail.
+  let refreshing = null;
   async function token() {
-    let t = store.get();
+    const t = store.get();
     if (!t) return null;
-    if (Date.now() > t.expires) {
-      try { t = await tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh }); }
-      catch { store.clear(); return null; }
+    if (Date.now() <= t.expires) return t.access;
+    if (!refreshing) {
+      refreshing = tokenRequest({ grant_type: "refresh_token", refresh_token: t.refresh })
+        .catch(() => { store.clear(); return null; })
+        .finally(() => { refreshing = null; });
     }
-    return t.access;
+    const fresh = await refreshing;
+    return fresh && fresh.access;
   }
 
   async function api(path, opts = {}) {
