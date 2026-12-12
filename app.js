@@ -209,10 +209,10 @@ function liveArtistView(spotifyId) {
   const tk = renderToken;
   (async () => {
     try {
-      const [artist, top, albums] = await Promise.all([
+      // Spotify caps this list at 10 per page (SPOTIFY.all follows the pages)
+      const [artist, albums] = await Promise.all([
         SPOTIFY.api(`/artists/${spotifyId}`),
-        SPOTIFY.api(`/artists/${spotifyId}/top-tracks?market=from_token`),
-        SPOTIFY.all(`/artists/${spotifyId}/albums?include_groups=album,single,compilation&market=from_token&limit=50`),
+        SPOTIFY.all(`/artists/${spotifyId}/albums?include_groups=album,single,compilation&market=from_token&limit=10`),
       ]);
       if (tk !== renderToken) return;
       const name = artist.name;
@@ -227,12 +227,22 @@ function liveArtistView(spotifyId) {
         stat("COMPILATIONS", albums.filter((x) => x.album_type === "compilation").length);
       $("#liveStats").querySelectorAll("[data-count]").forEach(countUp);
 
-      const items = top.tracks.map((t) => ({
-        title: t.name, artist: t.artists.map((x) => x.name).join(", "),
-        feat: t.artists.filter((x) => x.id !== spotifyId).map((x) => x.name).join(", "),
-        cover: t.album.images?.[t.album.images.length > 1 ? 1 : 0]?.url, uri: t.uri, url: t.external_urls.spotify, ms: t.duration_ms,
-      }));
-      $("#liveTop").innerHTML = items.length ? trackRows(`live-${spotifyId}`, items) : `<p class="dim">No top tracks.</p>`;
+      // Spotify no longer gives new apps "top tracks", so lead with the latest release
+      const newest = [...albums].sort((x, y) => y.release_date.localeCompare(x.release_date))[0];
+      if (newest) {
+        const tracks = await SPOTIFY.all(`/albums/${newest.id}/tracks?limit=50`);
+        if (tk !== renderToken) return;
+        const cover = newest.images?.[1]?.url || newest.images?.[0]?.url;
+        const items = tracks.map((t) => ({
+          title: t.name, artist: t.artists.map((x) => x.name).join(", "),
+          feat: t.artists.filter((x) => x.id !== spotifyId).map((x) => x.name).join(", "),
+          cover, uri: t.uri, url: t.external_urls.spotify, ms: t.duration_ms,
+        }));
+        $("#liveTopTitle").textContent = `LATEST: ${newest.name.toUpperCase()} · ${newest.release_date.slice(0, 4)}`;
+        $("#liveTop").innerHTML = trackRows(`live-${spotifyId}`, items);
+      } else {
+        $("#liveTop").innerHTML = `<p class="dim">No releases found.</p>`;
+      }
       $("#livePlay").dataset.playall = `live-${spotifyId}`;
 
       // de-duplicate releases that appear in several markets/editions
@@ -265,7 +275,7 @@ function liveArtistView(spotifyId) {
     </section>
     <section class="stats" id="liveStats"></section>
     <section class="section">
-      <div class="block-title">TOP TRACKS</div>
+      <div class="block-title" id="liveTopTitle">LATEST RELEASE</div>
       <div id="liveTop"><p class="dim">Loading…</p></div>
     </section>
     <section class="section">

@@ -128,7 +128,10 @@ const SPOTIFY = (() => {
       player.addListener("player_state_changed", (s) => emit(s));
       player.addListener("account_error", () => { sdkError = "Full songs need Spotify Premium. Playing previews instead."; emit(null); });
       player.addListener("authentication_error", () => { sdkError = "Spotify login expired. Reconnect."; store.clear(); emit(null); });
-      player.addListener("initialization_error", ({ message }) => { sdkError = message; emit(null); });
+      player.addListener("initialization_error", () => {
+        sdkError = "This browser can't play full Spotify songs (it needs DRM support). Use Chrome, Edge, Firefox or Safari.";
+        emit(null);
+      });
       player.connect();
     };
     const s = document.createElement("script");
