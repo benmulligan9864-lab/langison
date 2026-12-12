@@ -2,48 +2,111 @@ const app = document.getElementById("app");
 const $ = (sel, el = document) => el.querySelector(sel);
 const pad = (n, w = 2) => String(n).padStart(w, "0");
 const mmss = (s) => `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const idFromUrl = (u) => (u || "").split("/").pop().split("?")[0];
+const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 
-const bpmRange = (a) => {
-  const b = a.tracks.map((t) => t.bpm);
-  return `${Math.min(...b)}–${Math.max(...b)}`;
-};
+// Curated artists keyed by their Spotify ID, so library links open the rich page
+const CURATED_BY_SPOTIFY = Object.fromEntries(ARTISTS.map((a) => [idFromUrl(a.spotify), a.id]));
+const artistHref = (spotifyId) =>
+  CURATED_BY_SPOTIFY[spotifyId] ? `#/artist/${CURATED_BY_SPOTIFY[spotifyId]}` : `#/sp/${spotifyId}`;
+
+/* ============ queues: every clickable track list registers one ============ */
+// item = { title, artist, cover, uri, preview, url, bpm, ms, feat }
+const queues = {};
+let renderToken = 0; // ignore async results from a page we've left
+
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 4000);
+}
+
+/* ============ shared bits ============ */
+function trackRows(key, items, { numbered = true } = {}) {
+  queues[key] = items;
+  return `<ul class="tracks">${items.map((t, i) => `
+    <li class="track" data-q="${key}" data-i="${i}" data-uri="${t.uri}">
+      <span class="t-num"><span>${numbered ? pad(i + 1) : ""}</span></span>
+      ${t.cover ? `<img class="t-cover" src="${t.cover}" alt="" loading="lazy">` : `<span></span>`}
+      <span class="t-main"><span class="t-title">${esc(t.title)}</span>${t.feat ? `<span class="t-feat">w/ ${esc(t.feat)}</span>` : ""}</span>
+      <span class="t-dim">${t.bpm ? `${t.bpm} BPM` : ""}</span>
+      <span class="t-dim">${t.ms ? mmss(t.ms / 1000) : ""}</span>
+    </li>`).join("")}</ul>`;
+}
+
+function connectBanner(text, spotifyUrl) {
+  if (SPOTIFY.connected) return "";
+  if (!SPOTIFY.configured) return spotifyUrl ? `<a class="btn" href="${spotifyUrl}" target="_blank" rel="noopener">OPEN IN SPOTIFY ↗</a>` : "";
+  return `<div class="banner">
+    <div><b>CONNECT SPOTIFY</b><br><span>${text}</span></div>
+    <button class="btn btn-accent" data-connect>CONNECT ↗</button>
+  </div>`;
+}
+
+const cardHTML = (href, img, idLine, name, meta) => `
+  <a class="card" href="${href}">
+    <div class="img-glitch">${img ? `<img class="card-art" src="${img}" alt="" loading="lazy">` : ""}</div>
+    <div class="card-body">
+      <div class="card-id">${esc(idLine)}</div>
+      <div class="card-name">${esc(name)}</div>
+      <div class="card-meta">${esc(meta)}</div>
+    </div>
+  </a>`;
 
 /* ============ views ============ */
 function homeView() {
-  const trackCount = ARTISTS.reduce((n, a) => n + a.tracks.length, 0);
   return `
   <div class="page">
     <section class="hero">
       <div class="hero-tag">[ TRANSMISSION ${pad(new Date().getDate())}.${pad(new Date().getMonth() + 1)} ]</div>
       <h1 class="glitch" data-text="Signal">Signal</h1><br>
       <h1 class="glitch" data-text="Lost.">Lost.</h1>
-      <p>Deep files on the artists that matter. Histories, aliases, collaborators and the actual sound: ${ARTISTS.length} artists, ${trackCount} tracks, previews straight from Spotify.</p>
+      <p>Deep files on the artists that matter. Histories, aliases, collaborators and the full sound, streamed in full through LANGISON.</p>
       <div class="marquee"><span>${ARTISTS.map((a) => `${a.name} /// ${a.origin.toUpperCase()} /// ${a.genres[0].toUpperCase()} /// `).join("").repeat(2)}</span></div>
     </section>
     <section class="section">
-      <div class="section-head"><h2>Artists</h2><span>${pad(ARTISTS.length, 3)} ENTRIES</span></div>
-      ${gridHTML()}
+      <div class="section-head"><h2>Featured Files</h2><span>${pad(ARTISTS.length, 3)} DEEP PROFILES</span></div>
+      ${featuredGrid()}
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>Library</h2><a href="#/library" class="more">VIEW ALL →</a></div>
+      <div class="grid">${LIBRARY.slice(0, 8).map((a) => cardHTML(artistHref(a.id), a.image, "LIBRARY", a.name, "Full discography")).join("")}</div>
     </section>
   </div>`;
 }
 
-function gridHTML() {
-  return `<div class="grid">${ARTISTS.map((a, i) => `
-    <a class="card" href="#/artist/${a.id}">
-      <div class="img-glitch"><img class="card-art" src="${a.image}" alt="" loading="lazy"></div>
-      <div class="card-body">
-        <div class="card-id">#${pad(i + 1, 3)} / ${esc(a.origin.toUpperCase())}</div>
-        <div class="card-name">${esc(a.name)}</div>
-        <div class="card-meta">${a.genres.join(" · ")}</div>
-      </div>
-    </a>`).join("")}</div>`;
+function featuredGrid() {
+  return `<div class="grid">${ARTISTS.map((a, i) =>
+    cardHTML(`#/artist/${a.id}`, a.image, `#${pad(i + 1, 3)} / ${a.origin.toUpperCase()}`, a.name, a.genres.join(" · "))).join("")}</div>`;
 }
 
 function artistsView() {
   return `<div class="page"><section class="section">
-    <div class="section-head"><h2>All Artists</h2><span>${pad(ARTISTS.length, 3)} ENTRIES</span></div>
-    ${gridHTML()}
+    <div class="section-head"><h2>Featured Files</h2><span>${pad(ARTISTS.length, 3)} ENTRIES</span></div>
+    ${featuredGrid()}
+  </section></div>`;
+}
+
+function libraryView() {
+  const tk = renderToken;
+  if (SPOTIFY.connected) {
+    SPOTIFY.all("/me/following?type=artist&limit=50", (d) => d.artists)
+      .then((list) => {
+        if (tk !== renderToken) return;
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        $("#libCount").textContent = `${pad(list.length, 3)} ARTISTS · LIVE FROM YOUR SPOTIFY`;
+        $("#libGrid").innerHTML = list.map((a) =>
+          cardHTML(artistHref(a.id), a.images?.[0]?.url, `${fmt(a.followers?.total)} FOLLOWERS`, a.name, (a.genres || []).slice(0, 3).join(" · ") || "Artist")).join("");
+      })
+      .catch(() => { if (tk === renderToken) $("#libCount").textContent = "COULDN'T LOAD. TRY RECONNECTING"; });
+  }
+  return `<div class="page"><section class="section">
+    ${connectBanner("Load every artist you follow, with full discographies, and play full songs.")}
+    <div class="section-head"><h2>Library</h2><span id="libCount">${SPOTIFY.connected ? "LOADING…" : `${pad(LIBRARY.length, 3)} ARTISTS · SNAPSHOT`}</span></div>
+    <div class="grid" id="libGrid">${LIBRARY.map((a) => cardHTML(artistHref(a.id), a.image, "LIBRARY", a.name, "Full discography")).join("")}</div>
   </section></div>`;
 }
 
@@ -52,23 +115,26 @@ function releasesView() {
     .sort((x, y) => (+String(y.year).slice(0, 4) || 0) - (+String(x.year).slice(0, 4) || 0));
   return `<div class="page"><section class="section">
     <div class="section-head"><h2>Releases</h2><span>${all.length} ITEMS</span></div>
-    <div class="disco">${all.map(relHTML).join("")}</div>
+    <div class="disco">${all.map((d) => relHTML({ ...d, sub: [d.artist.name, d.year, d.type].filter(Boolean).join(" · ") })).join("")}</div>
+    <div id="albumPanel"></div>
   </section></div>`;
 }
 
+// A release tile. Clicking it expands the full tracklist (when connected).
 function relHTML(d) {
-  const meta = [d.artist ? d.artist.name : "", d.year, d.type].filter(Boolean).join(" · ");
+  const albumId = idFromUrl(d.url);
   return `
-    <a class="rel" href="${d.url}" target="_blank" rel="noopener">
+    <div class="rel" data-album="${albumId}" data-title="${esc(d.title)}">
       <div class="img-glitch"><img src="${d.cover}" alt="" loading="lazy"></div>
       <div class="rel-title">${esc(d.title)}</div>
-      <div class="rel-meta">${esc(meta)}</div>
-    </a>`;
+      <div class="rel-meta">${esc(d.sub ?? [d.year, d.type].filter(Boolean).join(" · "))}</div>
+    </div>`;
 }
 
 function artistView(id) {
   const a = ARTISTS.find((x) => x.id === id);
-  if (!a) return `<div class="page section"><h2>404 // ARTIST NOT FOUND</h2><a class="back" href="#/">&lt; BACK</a></div>`;
+  if (!a) return notFound();
+  const items = a.tracks.map((t) => ({ ...t, artist: a.name, uri: `spotify:track:${idFromUrl(t.url)}` }));
 
   return `
   <div class="page">
@@ -81,8 +147,8 @@ function artistView(id) {
           <div class="artist-real">${esc(a.realName)} / ${esc(a.origin)} / ${esc(a.active)}</div>
         </div>
         <div class="actions">
-          <button class="btn btn-accent" id="playAll">▶ PLAY PREVIEWS</button>
-          <a class="btn" href="${a.spotify}" target="_blank" rel="noopener">OPEN IN SPOTIFY ↗</a>
+          <button class="btn btn-accent" data-playall="top-${a.id}">▶ PLAY</button>
+          <a class="btn" href="#/sp/${idFromUrl(a.spotify)}">FULL DISCOGRAPHY →</a>
         </div>
         <div class="tags">${a.genres.map((g, i) => `<span class="tag ${i === 0 ? "inv" : ""}">${g}</span>`).join("")}</div>
       </div>
@@ -92,22 +158,13 @@ function artistView(id) {
       ${stat("TOP TRACKS", a.tracks.length)}
       ${stat("RELEASES LISTED", a.discography.length)}
       ${stat("COLLABS ON TOP TRACKS", a.tracks.filter((t) => t.feat).length)}
-      <div class="stat"><div class="stat-label">BPM RANGE</div><div class="stat-value">${bpmRange(a)}</div></div>
+      <div class="stat"><div class="stat-label">BPM RANGE</div><div class="stat-value">${Math.min(...a.tracks.map((t) => t.bpm))}–${Math.max(...a.tracks.map((t) => t.bpm))}</div></div>
     </section>
 
     <section class="two-col">
       <div>
-        <div class="block-title">TOP TRACKS · 30s PREVIEWS</div>
-        <ul class="tracks">
-          ${a.tracks.map((t, i) => `
-            <li class="track" data-artist="${a.id}" data-i="${i}">
-              <span class="t-num"><span>${pad(i + 1)}</span></span>
-              <img class="t-cover" src="${t.cover}" alt="" loading="lazy">
-              <span class="t-main"><span class="t-title">${esc(t.title)}</span>${t.feat ? `<span class="t-feat">w/ ${esc(t.feat)}</span>` : ""}</span>
-              <span class="t-dim">${t.bpm} BPM</span>
-              <span class="t-dim">${mmss(t.ms / 1000)}</span>
-            </li>`).join("")}
-        </ul>
+        <div class="block-title">TOP TRACKS</div>
+        ${trackRows(`top-${a.id}`, items)}
         <div class="block-title" style="margin-top:40px">BIOGRAPHY</div>
         <div class="bio">${a.bio.map((p) => `<p>${esc(p)}</p>`).join("")}</div>
       </div>
@@ -127,52 +184,197 @@ function artistView(id) {
     </section>
 
     <section class="section">
-      <div class="section-head"><h2>Discography</h2><span>${a.discography.length} RELEASES · OPENS SPOTIFY</span></div>
+      <div class="section-head"><h2>Key Releases</h2><span>CLICK FOR TRACKLIST</span></div>
       <div class="disco">${a.discography.map(relHTML).join("")}</div>
+      <div id="albumPanel"></div>
     </section>
   </div>`;
 }
 
-function stat(label, n) {
-  return `<div class="stat"><div class="stat-label">${label}</div><div class="stat-value" data-count="${n}">0</div></div>`;
+// Any Spotify artist, loaded live: profile, top tracks and the whole discography
+function liveArtistView(spotifyId) {
+  const snap = LIBRARY.find((x) => x.id === spotifyId) || {};
+  if (!SPOTIFY.connected) {
+    return `<div class="page">
+      <section class="artist-hero">
+        <div class="art-wrap img-glitch">${snap.image ? `<img src="${snap.image}" alt="">` : ""}</div>
+        <div class="artist-info">
+          <a class="back" href="#/library">&lt; BACK TO LIBRARY</a>
+          <h1 class="glitch" data-text="${esc(snap.name || "ARTIST")}">${esc((snap.name || "ARTIST").toUpperCase())}</h1>
+          ${connectBanner("Connect to load this artist's full discography and play full songs.", `https://open.spotify.com/artist/${spotifyId}`)}
+        </div>
+      </section></div>`;
+  }
+
+  const tk = renderToken;
+  (async () => {
+    try {
+      const [artist, top, albums] = await Promise.all([
+        SPOTIFY.api(`/artists/${spotifyId}`),
+        SPOTIFY.api(`/artists/${spotifyId}/top-tracks?market=from_token`),
+        SPOTIFY.all(`/artists/${spotifyId}/albums?include_groups=album,single,compilation&market=from_token&limit=50`),
+      ]);
+      if (tk !== renderToken) return;
+      const name = artist.name;
+      $("#liveName").textContent = name.toUpperCase();
+      $("#liveName").dataset.text = name.toUpperCase();
+      $("#liveSub").textContent = (artist.genres || []).join(" · ") || "Artist";
+      if (artist.images?.[0]) $("#liveImg").innerHTML = `<img src="${artist.images[0].url}" alt="">`;
+      $("#liveStats").innerHTML =
+        stat("FOLLOWERS", artist.followers?.total || 0) +
+        stat("ALBUMS", albums.filter((x) => x.album_type === "album").length) +
+        stat("SINGLES & EPs", albums.filter((x) => x.album_type === "single").length) +
+        stat("COMPILATIONS", albums.filter((x) => x.album_type === "compilation").length);
+      $("#liveStats").querySelectorAll("[data-count]").forEach(countUp);
+
+      const items = top.tracks.map((t) => ({
+        title: t.name, artist: t.artists.map((x) => x.name).join(", "),
+        feat: t.artists.filter((x) => x.id !== spotifyId).map((x) => x.name).join(", "),
+        cover: t.album.images?.[t.album.images.length > 1 ? 1 : 0]?.url, uri: t.uri, url: t.external_urls.spotify, ms: t.duration_ms,
+      }));
+      $("#liveTop").innerHTML = items.length ? trackRows(`live-${spotifyId}`, items) : `<p class="dim">No top tracks.</p>`;
+      $("#livePlay").dataset.playall = `live-${spotifyId}`;
+
+      // de-duplicate releases that appear in several markets/editions
+      const seen = new Set();
+      const rels = albums.filter((r) => { const k = r.name.toLowerCase() + r.album_type; if (seen.has(k)) return false; seen.add(k); return true; })
+        .sort((x, y) => y.release_date.localeCompare(x.release_date));
+      $("#liveCount").textContent = `${rels.length} RELEASES · CLICK FOR TRACKLIST`;
+      $("#liveDisco").innerHTML = rels.map((r) => relHTML({
+        title: r.name, cover: r.images?.[0]?.url, url: r.external_urls.spotify,
+        sub: `${r.release_date.slice(0, 4)} · ${r.album_type.toUpperCase()} · ${r.total_tracks} TRK`,
+      })).join("");
+      markPlaying();
+    } catch (e) {
+      if (tk === renderToken) $("#liveSub").textContent = "Couldn't load from Spotify. Try reconnecting.";
+    }
+  })();
+
+  return `
+  <div class="page">
+    <section class="artist-hero">
+      <div class="art-wrap img-glitch" id="liveImg">${snap.image ? `<img src="${snap.image}" alt="">` : ""}</div>
+      <div class="artist-info">
+        <a class="back" href="#/library">&lt; BACK TO LIBRARY</a>
+        <div>
+          <h1 class="glitch" id="liveName" data-text="${esc((snap.name || "LOADING").toUpperCase())}">${esc((snap.name || "LOADING…").toUpperCase())}</h1>
+          <div class="artist-real" id="liveSub">Loading from Spotify…</div>
+        </div>
+        <div class="actions"><button class="btn btn-accent" id="livePlay">▶ PLAY</button></div>
+      </div>
+    </section>
+    <section class="stats" id="liveStats"></section>
+    <section class="section">
+      <div class="block-title">TOP TRACKS</div>
+      <div id="liveTop"><p class="dim">Loading…</p></div>
+    </section>
+    <section class="section">
+      <div class="section-head"><h2>Discography</h2><span id="liveCount">LOADING…</span></div>
+      <div class="disco" id="liveDisco"></div>
+      <div id="albumPanel"></div>
+    </section>
+  </div>`;
+}
+
+const notFound = () => `<div class="page section"><h2>404 // NOT FOUND</h2><a class="back" href="#/">&lt; BACK</a></div>`;
+const stat = (label, n) => `<div class="stat"><div class="stat-label">${label}</div><div class="stat-value" data-count="${n}">0</div></div>`;
+
+/* ============ album tracklists ============ */
+async function openAlbum(el) {
+  const albumId = el.dataset.album;
+  const panel = $("#albumPanel");
+  if (!SPOTIFY.connected) {
+    const url = `https://open.spotify.com/album/${albumId}`;
+    if (!panel) return window.open(url, "_blank", "noopener");
+    if (!SPOTIFY.configured) return window.open(url, "_blank", "noopener");
+    panel.innerHTML = `<div class="album-panel">${connectBanner("Connect to open full tracklists and play whole albums.")}</div>`;
+    return;
+  }
+  document.querySelectorAll(".rel.open").forEach((x) => x.classList.remove("open"));
+  el.classList.add("open");
+  if (!panel) return;
+  const host = panel;
+  host.innerHTML = `<div class="album-panel"><p class="dim">Loading tracklist…</p></div>`;
+  try {
+    const [album, tracks] = await Promise.all([
+      SPOTIFY.api(`/albums/${albumId}`),
+      SPOTIFY.all(`/albums/${albumId}/tracks?limit=50`),
+    ]);
+    const cover = album.images?.[1]?.url || album.images?.[0]?.url;
+    const items = tracks.map((t) => ({
+      title: t.name, artist: t.artists.map((x) => x.name).join(", "),
+      feat: t.artists.slice(1).map((x) => x.name).join(", "), cover, uri: t.uri,
+      url: t.external_urls.spotify, ms: t.duration_ms,
+    }));
+    host.innerHTML = `<div class="album-panel">
+      <div class="album-head">
+        <img src="${cover}" alt="">
+        <div>
+          <div class="block-title">${esc(album.album_type.toUpperCase())} · ${album.release_date.slice(0, 4)} · ${esc(album.label || "")}</div>
+          <h3>${esc(album.name)}</h3>
+          <button class="btn btn-accent" data-playall="album-${albumId}">▶ PLAY ALBUM</button>
+        </div>
+      </div>
+      ${trackRows(`album-${albumId}`, items)}
+    </div>`;
+    markPlaying();
+    host.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch {
+    host.innerHTML = `<div class="album-panel"><p class="dim">Couldn't load this release.</p></div>`;
+  }
 }
 
 /* ============ router ============ */
 function render() {
+  renderToken++;
   const hash = location.hash.slice(1) || "/";
   const [, page, id] = hash.split("/");
   if (page === "artist") app.innerHTML = artistView(id);
+  else if (page === "sp") app.innerHTML = liveArtistView(id);
   else if (page === "artists") app.innerHTML = artistsView();
+  else if (page === "library") app.innerHTML = libraryView();
   else if (page === "releases") app.innerHTML = releasesView();
   else app.innerHTML = homeView();
 
+  const navKey = page === "sp" ? "library" : page === "artist" ? "artists" : page || "";
   document.querySelectorAll(".topbar nav a").forEach((a) =>
-    a.classList.toggle("active", a.getAttribute("href") === "#/" + (page && page !== "artist" ? page : "")));
+    a.classList.toggle("active", a.getAttribute("href") === "#/" + navKey));
 
   app.querySelectorAll("[data-count]").forEach(countUp);
-  app.querySelectorAll(".track").forEach((el) =>
-    el.addEventListener("click", () => playTrack(el.dataset.artist, +el.dataset.i)));
-  const playAll = $("#playAll");
-  if (playAll) playAll.addEventListener("click", () => playTrack(id, 0, true));
   markPlaying();
   window.scrollTo(0, 0);
 }
 
-// Numbers scramble then settle — glitchy counter
+// One click handler for everything dynamic on the page
+document.addEventListener("click", (e) => {
+  const tr = e.target.closest(".track");
+  if (tr) return playQueue(tr.dataset.q, +tr.dataset.i);
+  const pa = e.target.closest("[data-playall]");
+  if (pa && pa.dataset.playall) return playQueue(pa.dataset.playall, 0);
+  if (e.target.closest("[data-connect]")) return SPOTIFY.login();
+  const rel = e.target.closest(".rel[data-album]");
+  if (rel) return openAlbum(rel);
+});
+
 function countUp(el) {
   const target = +el.dataset.count;
   const start = performance.now(), dur = 700;
   (function tick(now) {
     const p = Math.min(1, (now - start) / dur);
-    el.textContent = p < 1 ? Math.floor(Math.random() * 99) : target;
+    el.textContent = p < 1 ? fmt(Math.floor(Math.random() * Math.max(99, target))) : fmt(target);
     if (p < 1) requestAnimationFrame(tick);
   })(start);
 }
 
-/* ============ audio: real Spotify 30s previews ============ */
+/* ============ playback ============ */
+// Two engines: full songs via Spotify (when connected + Premium),
+// or 30s previews through a normal <audio> element as a fallback.
 const audio = new Audio();
-audio.crossOrigin = "anonymous"; // Spotify's preview CDN allows this, so the visualizer can read it
-let ctx, analyser, current = null;
+audio.crossOrigin = "anonymous";
+let ctx, analyser;
+let now = null;           // { key, i, item }
+let mode = "preview";     // "preview" | "full"
+let sdkState = null;      // last Spotify player state
 
 function ensureAnalyser() {
   if (ctx) return;
@@ -182,76 +384,157 @@ function ensureAnalyser() {
     analyser.fftSize = 256;
     ctx.createMediaElementSource(audio).connect(analyser);
     analyser.connect(ctx.destination);
-  } catch (e) { analyser = null; }
+  } catch { analyser = null; }
 }
 
-function playTrack(artistId, i) {
-  const a = ARTISTS.find((x) => x.id === artistId);
-  const t = a && a.tracks[i];
-  if (!t) return;
-  if (current && current.artistId === artistId && current.i === i) return togglePlay();
-  ensureAnalyser();
-  if (ctx) ctx.resume();
-  current = { artistId, i };
-  audio.src = t.preview;
-  audio.play().catch(() => {});
-  $("#nowTitle").textContent = `${a.name} — ${t.title}`;
-  $("#bpm").textContent = `${t.bpm} BPM`;
-  $("#nowCover").src = t.cover;
-  $("#nowCover").hidden = false;
-  $("#spotifyLink").href = t.url;
+async function playQueue(key, i) {
+  const items = queues[key];
+  const item = items && items[i];
+  if (!item) return;
+  if (now && now.key === key && now.i === i) return togglePlay();
+
+  if (SPOTIFY.ready) {
+    try {
+      audio.pause();
+      mode = "full";
+      now = { key, i, item };
+      setNowPlaying(item);
+      await SPOTIFY.play(items.map((t) => t.uri), i);
+      return;
+    } catch (e) { console.warn(e); toast("Couldn't start Spotify playback. Using preview."); }
+  }
+
+  if (item.preview) {
+    mode = "preview";
+    now = { key, i, item };
+    ensureAnalyser();
+    ctx && ctx.resume();
+    audio.src = item.preview;
+    audio.play().catch(() => {});
+    setNowPlaying(item);
+    if (!SPOTIFY.connected) toast("Playing a 30s preview. Connect Spotify for full songs.");
+    else if (SPOTIFY.error) toast(SPOTIFY.error);
+    return;
+  }
+
+  if (!SPOTIFY.connected) { toast("Connect Spotify to play full songs."); return SPOTIFY.login(); }
+  toast(SPOTIFY.error || "Player is still starting. Try again in a second.");
+}
+
+function setNowPlaying(item) {
+  $("#nowTitle").textContent = `${item.artist} — ${item.title}`;
+  $("#bpm").textContent = mode === "full" ? "FULL" : "PREVIEW";
+  $("#bpm").classList.toggle("full", mode === "full");
+  if (item.cover) { $("#nowCover").src = item.cover; $("#nowCover").hidden = false; }
+  $("#spotifyLink").href = item.url;
   $("#spotifyLink").hidden = false;
   markPlaying();
 }
 
 function togglePlay() {
-  if (!current) return playTrack(ARTISTS[0].id, 0);
-  if (ctx) ctx.resume();
+  if (!now) {
+    const first = Object.keys(queues)[0];
+    return first ? playQueue(first, 0) : undefined;
+  }
+  if (mode === "full" && SPOTIFY.player) return SPOTIFY.player.togglePlay();
+  ctx && ctx.resume();
   audio.paused ? audio.play() : audio.pause();
 }
 
-// When a preview ends, roll into the artist's next track
-audio.addEventListener("ended", () => {
-  if (!current) return;
-  const a = ARTISTS.find((x) => x.id === current.artistId);
-  const next = (current.i + 1) % a.tracks.length;
-  current = null;
-  playTrack(a.id, next);
-});
-audio.addEventListener("play", markPlaying);
-audio.addEventListener("pause", markPlaying);
-audio.addEventListener("timeupdate", () => {
-  $("#time").textContent = `${mmss(audio.currentTime || 0)} / ${mmss(audio.duration || 30)}`;
-  $("#progress").style.width = `${(audio.currentTime / (audio.duration || 30)) * 100}%`;
-});
+const isPlaying = () => (mode === "full" ? sdkState && !sdkState.paused : !audio.paused);
 
 function markPlaying() {
-  const playing = current && !audio.paused;
-  $("#playBtn").textContent = playing ? "❚❚" : "▶";
-  document.querySelectorAll(".track").forEach((el) =>
-    el.classList.toggle("playing", !!current && el.dataset.artist === current.artistId && +el.dataset.i === current.i));
+  $("#playBtn").textContent = now && isPlaying() ? "❚❚" : "▶";
+  const uri = now && now.item.uri;
+  document.querySelectorAll(".track").forEach((el) => el.classList.toggle("playing", !!uri && el.dataset.uri === uri));
 }
-$("#playBtn").addEventListener("click", togglePlay);
 
-/* visualizer */
+// preview engine events
+audio.addEventListener("ended", () => {
+  if (!now || mode !== "preview") return;
+  const { key, i } = now;
+  now = null;
+  if (queues[key] && i + 1 < queues[key].length) playQueue(key, i + 1);
+  else markPlaying();
+});
+["play", "pause"].forEach((ev) => audio.addEventListener(ev, markPlaying));
+audio.addEventListener("timeupdate", () => {
+  if (mode === "preview") setProgress(audio.currentTime, audio.duration || 30);
+});
+
+// full-song engine events (Spotify keeps the queue; we mirror its state)
+SPOTIFY.onState((s) => {
+  updateConnectUI();
+  if (!s) return;
+  sdkState = { ...s, at: performance.now() };
+  const cur = s.track_window?.current_track;
+  if (cur && mode === "full") {
+    const art = cur.album?.images?.[0]?.url;
+    const known = Object.values(queues).flat().find((t) => t.uri === cur.uri || t.uri === cur.linked_from?.uri);
+    now = { ...(now || {}), item: known || { title: cur.name, artist: cur.artists.map((a) => a.name).join(", "), cover: art, uri: cur.uri, url: `https://open.spotify.com/track/${cur.id}` } };
+    setNowPlaying(now.item);
+  }
+  markPlaying();
+});
+
+function setProgress(pos, dur) {
+  $("#time").textContent = `${mmss(pos || 0)} / ${mmss(dur || 0)}`;
+  $("#progress").style.width = `${dur ? (pos / dur) * 100 : 0}%`;
+}
+setInterval(() => {
+  if (mode !== "full" || !sdkState) return;
+  const pos = sdkState.paused ? sdkState.position : sdkState.position + (performance.now() - sdkState.at);
+  setProgress(pos / 1000, sdkState.duration / 1000);
+}, 250);
+
+$("#playBtn").addEventListener("click", togglePlay);
+// click the progress bar to seek
+$(".progress").addEventListener("click", (e) => {
+  const f = e.offsetX / e.currentTarget.clientWidth;
+  if (mode === "full" && sdkState) SPOTIFY.player.seek(f * sdkState.duration);
+  else if (audio.duration) audio.currentTime = f * audio.duration;
+});
+
+/* visualizer: real FFT for previews; Spotify's stream is protected, so in
+   full mode the bars are driven by a synthetic pulse instead */
 const viz = $("#viz"), vc = viz.getContext("2d");
 const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#fff";
-function drawViz() {
+function drawViz(t) {
   const w = (viz.width = viz.clientWidth * devicePixelRatio), h = (viz.height = 40 * devicePixelRatio);
   vc.clearRect(0, 0, w, h);
   const bars = 64, bw = w / bars;
   const data = new Uint8Array(analyser ? analyser.frequencyBinCount : 0);
   if (analyser) analyser.getByteFrequencyData(data);
-  const live = analyser && !audio.paused;
+  const playing = now && isPlaying();
+  const beat = Math.pow(Math.max(0, Math.sin(t / 140)), 6);
   for (let i = 0; i < bars; i++) {
-    const v = live ? data[i] / 255 : 0.04 + Math.random() * 0.03;
+    let v;
+    if (!playing) v = 0.04 + Math.random() * 0.03;
+    else if (mode === "preview" && analyser) v = data[i] / 255;
+    else v = Math.max(0.05, (1 - i / bars) * (0.35 + 0.55 * beat) + Math.random() * 0.25 * (1 - i / bars * 0.6));
     const bh = Math.max(1, v * h);
-    vc.fillStyle = live && v > 0.75 ? accent : "#fff";
+    vc.fillStyle = playing && v > 0.75 ? accent : "#fff";
     vc.fillRect(i * bw, h - bh, bw - 2, bh);
   }
   requestAnimationFrame(drawViz);
 }
-drawViz();
+requestAnimationFrame(drawViz);
+
+/* connect button in the top bar */
+function updateConnectUI() {
+  const b = $("#connectBtn");
+  if (!SPOTIFY.configured) { b.hidden = true; return; }
+  b.hidden = false;
+  if (!SPOTIFY.connected) { b.textContent = "CONNECT"; b.title = "Connect Spotify to stream full songs"; }
+  else if (SPOTIFY.error) { b.textContent = "PREVIEWS"; b.title = SPOTIFY.error; }
+  else if (SPOTIFY.ready) { b.textContent = "● LIVE"; b.title = "Streaming full songs. Click to disconnect"; }
+  else { b.textContent = "STARTING…"; }
+}
+$("#connectBtn").addEventListener("click", () => {
+  if (!SPOTIFY.connected) return SPOTIFY.login();
+  if (SPOTIFY.error) return toast(SPOTIFY.error);
+  if (confirm("Disconnect Spotify from LANGISON?")) SPOTIFY.logout();
+});
 
 /* clock */
 setInterval(() => {
@@ -259,5 +542,11 @@ setInterval(() => {
   $("#clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())} // LIVE`;
 }, 1000);
 
-window.addEventListener("hashchange", render);
-render();
+/* boot */
+(async () => {
+  await SPOTIFY.handleRedirect();
+  updateConnectUI();
+  SPOTIFY.startPlayer();
+  window.addEventListener("hashchange", render);
+  render();
+})();

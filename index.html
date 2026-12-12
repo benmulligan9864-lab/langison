@@ -17,9 +17,11 @@
     <nav>
       <a href="#/">INDEX</a>
       <a href="#/artists">ARTISTS</a>
+      <a href="#/library">LIBRARY</a>
       <a href="#/releases">RELEASES</a>
     </nav>
     <div class="clock" id="clock">00:00:00</div>
+    <button class="btn btn-small btn-accent connect" id="connectBtn" hidden>CONNECT</button>
   </header>
 
   <main id="app"></main>
@@ -34,9 +36,13 @@
     </div>
     <canvas id="viz" width="600" height="40"></canvas>
     <div class="bpm" id="bpm">--- BPM</div>
-    <a class="btn btn-small" id="spotifyLink" target="_blank" rel="noopener" hidden>FULL SONG ↗</a>
+    <a class="btn btn-small" id="spotifyLink" target="_blank" rel="noopener" hidden>SPOTIFY ↗</a>
   </footer>
 
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="config.js"></script>
+  <script src="spotify.js"></script>
   <script src="data.js"></script>
   <script src="app.js"></script>
 </body>

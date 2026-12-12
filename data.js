@@ -148,3 +148,29 @@ window.ARTISTS = [
     ],
   },
 ];
+
+// Snapshot of artists followed in the owner's Spotify library (first 20).
+// When someone connects Spotify, the Library page loads THEIR full list live instead.
+const ART = (id) => `https://i.scdn.co/image/ab6761610000e5eb${id}`;
+window.LIBRARY = [
+  ["165ZgPlLkK7bf5bDoFc6Sb", "Limp Bizkit", "https://i.scdn.co/image/c8e241c3b7ddb2839be99acf9a1ad2d73f04b936"],
+  ["4oLeXFyACqeem2VImYeBFe", "Fred again..", ART("68935b1f2ab5f3c2cb8c181a")],
+  ["0EyhkwP3UnwGFBy6xwKjSy", "EsDeeKid", ART("fe6d53e126b70d1c2594b434")],
+  ["05fG473iIaoy82BF1aGhL8", "Slipknot", ART("f5bd8b1496eb4fb7ca5031ad")],
+  ["0EdvGhlC1FkGItLOWQzG4J", "Sublime", ART("e726280500259dbdb97a8be4")],
+  ["14pVkFUHDL207LzLHtSA18", "Pantera", ART("e21999c0102c240bdf094d9b")],
+  ["1WtceoonufhxRc6AnUSbat", "Season 25", ART("fba526c6eb3d69d0c59427d9")],
+  ["1w5Kfo2jwwIPruYS2UWh56", "Pearl Jam", ART("e431fb8ba17cdee73e4ce08a")],
+  ["20qISvAhX20dpIbOOzGK3q", "Nas", ART("153198caeef9e3bda92f9285")],
+  ["22KyrgRdE2K6aB5wtZls3c", "AG Club", ART("d5a13a3a53187ece81fadaf2")],
+  ["2DaxqgrOhkeH0fpeiQq2f4", "Oasis", ART("23a08396d484aa0e81d73527")],
+  ["2P5sC9cVZDToPxyomzF1UH", "Joey Bada$$", ART("ae01fe0d10cd8ebb4707c461")],
+  ["2RdwBSPQiwcmiDo9kixcl8", "Pharrell Williams", ART("f0789cd783c20985ec3deb4e")],
+  ["2d0hyoQ5ynDBnkvAbJKORj", "Rage Against The Machine", ART("da4bd2b213cae330e2a4a901")],
+  ["2pAWfrd7WFF3XhVt9GooDL", "MF DOOM", ART("6c8167ef48a872b6f190078f")],
+  ["2rwALQ1SXdfUWPUd6WOfYS", "Aaron May", ART("8e983b0ab75b1ed42608ba05")],
+  ["2ye2Wgw4gimLv2eAKyk1NB", "Metallica", ART("69ca98dd3083f1082d740e44")],
+  ["2ziB7fzrXBoh1HUPS6sVFn", "Audioslave", ART("5a865295befda9e060a72cb0")],
+  ["3LHZ9VxE9uuwtJW7nWWbEZ", "Sci-Fi The Mastermind", ART("db3774f2b520ab4fd2976d77")],
+  ["3qiHUAX7zY4Qnjx8TNUzVx", "Yeat", ART("fc759f7938b4c65bfe41c4ff")],
+].map(([id, name, image]) => ({ id, name, image }));
